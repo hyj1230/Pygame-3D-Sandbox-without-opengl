@@ -4,7 +4,7 @@
 
 3D 世界中有一块屏幕，实时运行嵌入的 2D 沙盒 **IDU-2d**（[insjhx/IDU-2d](https://github.com/insjhx/IDU-2d)）。
 
-![3D 沙盒演示](演示.png)
+![3D 沙盒与嵌入的 2D 屏幕](演示.png)
 
 嵌入到 3D 世界屏幕中的 IDU-2d 2D 沙盒：
 
@@ -141,7 +141,8 @@ PRoot 回退模式下的 2D 操作：
 ├── IDU_2d/              # 嵌入的 IDU-2d 2D 沙盒
 ├── requirements.txt
 ├── LICENSE              # AGPL-3.0
-└── 演示.png
+├── IDU_2d_demo.png      # 2D 沙盒截图
+└── 演示.png             # 3D 沙盒与 2D 屏幕截图
 ```
 
 2024 年发布的旧版纯 3D 项目仍保留在 `legacy-2024` 分支和 `legacy-2024-start` 标签中。
