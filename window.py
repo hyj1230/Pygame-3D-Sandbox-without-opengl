@@ -18,6 +18,10 @@ from configure import DIRT
 model_old = ModelOld('data/models/2d_screen.obj', div_num=(5, 3.5), pos=(30, 26, 81))
 
 
+EDGE_TURN_YAW_SPEED = 90.0    # 度/秒
+EDGE_TURN_PITCH_SPEED = 60.0  # 度/秒
+
+
 def _use_absolute_mouse_fallback() -> bool:
     """PRoot/Android 远程桌面会把绝对指针注入当成巨大的相对位移。"""
     override = os.environ.get('INS_MOUSE_ABSOLUTE')
@@ -30,9 +34,9 @@ class Window:
     def __init__(self, screen):
         self.exclusive = False  # 是否隐藏鼠标
         self._absolute_mouse_fallback = _use_absolute_mouse_fallback()
-        self._ignore_warp_motion = False
-        self._warp_target = None
         self._ignore_motion_until = 0.0
+        self._edge_turn_armed = False
+        self._last_edge_turn_time = time.time()
 
         self.screen = screen
 
@@ -73,30 +77,43 @@ class Window:
                 pygame.mouse.set_relative_mode(False)
                 pygame.event.set_grab(False)
                 pygame.mouse.set_visible(True)
-            self._ignore_warp_motion = False
-            self._warp_target = None
+            self._edge_turn_armed = False
+            self._last_edge_turn_time = time.time()
         else:
             pygame.event.set_grab(exclusive)
             pygame.mouse.set_visible(not exclusive)
         self.exclusive = exclusive
 
     def _handle_absolute_mouse_motion(self, event):
-        if self._ignore_warp_motion:
-            self._ignore_warp_motion = False
-            if self._warp_target is not None and event.pos == self._warp_target:
-                self._warp_target = None
-                return
         if not self.exclusive:
             return
         if time.time() >= self._ignore_motion_until:
             self.on_mouse_motion(*event.rel)
+
+    def _update_edge_turn(self):
+        """远程桌面无法提供真正相对鼠标时，用窗口边缘持续转向代替。"""
+        now = time.time()
+        dt = now - self._last_edge_turn_time
+        self._last_edge_turn_time = now
+        if not (self._absolute_mouse_fallback and self.exclusive and
+                self.interface == 'main'):
+            return
         width, height = self.screen.get_size()
-        if (event.pos[0] <= 0 or event.pos[0] >= width - 1 or
-                event.pos[1] <= 0 or event.pos[1] >= height - 1):
-            center = (width // 2, height // 2)
-            self._warp_target = center
-            self._ignore_warp_motion = True
-            pygame.mouse.set_pos(center)
+        x, y = pygame.mouse.get_pos()
+        left = x <= 1
+        right = x >= width - 2
+        top = y <= 1
+        bottom = y >= height - 2
+        if not (left or right or top or bottom):
+            self._edge_turn_armed = True
+            return
+        if not self._edge_turn_armed or now < self._ignore_motion_until:
+            return
+        dt = min(max(dt, 0.0), 0.1)
+        dx = (int(right) - int(left)) * EDGE_TURN_YAW_SPEED * dt / 0.15
+        dy = (int(bottom) - int(top)) * EDGE_TURN_PITCH_SPEED * dt / 0.15
+        if dx or dy:
+            self.player.on_mouse_motion(dx, dy)
 
     def handle_event(self, events, mouse_pos_screen):
         for event in events:
@@ -187,6 +204,7 @@ class Window:
         return self.player.hit_test_screen(model_old)
 
     def update(self):
+        self._update_edge_turn()
         self.player.update()
 
     def render_ui(self, width, height):
