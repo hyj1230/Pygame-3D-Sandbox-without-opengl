@@ -10,7 +10,7 @@ class Crafting:
 
     @staticmethod
     def change(texture):
-        return tuple([x.add if x is not None else None for x in texture])
+        return tuple([x if x is not None else None for x in texture])
 
     def check(self, texture, num):
         tuple_texture = self.change(texture)

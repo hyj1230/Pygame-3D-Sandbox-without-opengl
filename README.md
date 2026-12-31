@@ -1,11 +1,113 @@
-# Pygame-3D-Sandbox-without-opengl-
-一个使用pygame制作的3D沙盒，使用numba和numpy加速
+# Pygame-3D-Sandbox-without-opengl
 
-<img src="./演示.png" alt="">
+一个使用 Pygame 制作的 3D 沙盒，**不使用 OpenGL**：基于 numpy + numba 的软件渲染器完成了 z-buffer、纹理贴图和齐次空间裁剪。
 
-### Features:
-- [x] z-buffer 渲染
-- [x] 纹理贴图
-- [x] 齐次空间裁剪
-- [x] 窗口大小自由调整
-- [x] 基本的合成/背包功能
+3D 世界中有一块屏幕，实时运行嵌入的 2D 沙盒 **IDU-2d**（[insjhx/IDU-2d](https://github.com/insjhx/IDU-2d)）。
+
+![3D 沙盒演示](演示.png)
+
+嵌入到 3D 世界屏幕中的 IDU-2d 2D 沙盒：
+
+![IDU-2d 2D 沙盒](IDU_2d_demo.png)
+
+## 特性
+
+- [x] 软件渲染的 3D 方块世界，不依赖 OpenGL
+- [x] z-buffer 深度测试、纹理贴图、齐次空间裁剪
+- [x] 窗口大小可调整
+- [x] 基本的合成、背包、熔炉等沙盒功能
+- [x] 3D 世界中的 2D 屏幕，嵌入 IDU-2d 的 2D 沙盒
+- [x] numpy + numba 加速计算
+
+## 运行环境
+
+- Python 3.10 及以上
+- `pygame-ce`（不是经典 `pygame`）
+- `numpy`、`numba`、`Pillow`
+
+仓库已在 Python 3.13 + pygame-ce 2.5.9 + numpy 2.5.2 + numba 0.68.1 + Pillow 13.0.0 下测试。
+
+### 安装
+
+```bash
+python -m venv .venv
+# Windows
+.venv\Scripts\activate
+# macOS / Linux
+source .venv/bin/activate
+
+pip install -r requirements.txt
+python main.py
+```
+
+注意：IDU-2d 使用了 `pygame.FRect` 等 pygame-ce 特性，请使用 `pygame-ce` 而不是经典 `pygame`。如果环境中两者同时存在，建议在干净虚拟环境中安装。
+
+首次启动会生成世界并编译 numba 函数，期间会显示“代码正在编译中”的启动画面；编译完成后进入主循环。请从仓库根目录运行，因为 `data/`、`textures/` 等素材使用相对路径。
+
+## 操作
+
+### 3D 沙盒
+
+| 操作 | 按键 |
+| --- | --- |
+| 移动 | `W` / `A` / `S` / `D` |
+| 跳跃 / 潜行 / 疾跑 | `Space` / `LShift` / `R` |
+| 飞行开关 | `Tab` |
+| 望远镜 | `C` |
+| 准星方向 | 移动鼠标 |
+| 破坏方块 | 鼠标左键 |
+| 放置方块 | 鼠标右键，或按住 `Ctrl` + 鼠标左键 |
+| 切换快捷栏 | 滚轮或 `1`~`9` |
+| 打开 / 关闭背包 | `E` |
+| 释放鼠标 | `Esc` |
+
+鼠标不在捕获状态时，点击窗口可重新捕获。物品栏、背包、合成等操作使用鼠标。
+
+### 嵌入的 2D 沙盒
+
+2D 屏幕中运行的是 IDU-2d 24H4 版本的嵌入版，操作沿用 IDU-2d：
+
+- `A` / `D` 移动，`W` 跳跃，`Z` 下蹲
+- `R` 疾跑 / 蓄力大跳
+- `E` 打开背包，`Q` 扔出物品
+- 数字键或滚轮选择物品
+- 鼠标瞄准，左键挖掘，右键放置
+- 2D 游戏和 3D 世界的键盘事件目前共用同一套按键；2D 画面内的详细操作以 IDU-2d 的说明为准
+
+2D 画面渲染在 3D 世界中的一块屏幕模型上；屏幕位置由 `window.py` 中的 `model_old` 决定。
+
+## 与 IDU-2d 的关系
+
+2D 部分来自 [insjhx/IDU-2d](https://github.com/insjhx/IDU-2d) 的 `IDU_24H4.py` 及其依赖文件（commit `9d9faa2`），许可证为 AGPL-3.0。
+
+为了让它能作为“3D 世界中的一块屏幕”运行，`IDU_2d/` 内做了最小适配：
+
+- 不再自己创建窗口和主循环，改为暴露 `screen`（Surface）和 `next(events, mouse_pos)`
+- 鼠标事件的位置会从 3D 准星在 2D 屏幕上的命中位置映射到 2D 坐标
+- 2D 界面里的鼠标坐标（包括对话按钮）也改用该映射位置，而不是窗口的全局鼠标位置
+- 包内相对导入、图片和字体路径解析
+- 文字字体增加仓库自带字体的兜底，避免系统缺少相应字体时显示异常
+
+原始 2D 项目的标识和许可证见 [IDU_2d/NOTICE.md](IDU_2d/NOTICE.md) 与 [IDU_2d/LICENSE](IDU_2d/LICENSE)。
+
+## 项目结构
+
+```text
+.
+├── main.py              # 3D 主循环、启动画面
+├── window.py            # 3D 场景、事件和渲染
+├── world.py / player.py / inventory.py / ...
+├── render/              # 软件渲染器
+├── data/                # 3D 模型、缩略图、字体和 UI 图片
+├── textures/            # 3D 方块纹理
+├── IDU_2d/              # 嵌入的 IDU-2d 2D 沙盒
+├── requirements.txt
+├── LICENSE              # AGPL-3.0
+└── 演示.png
+```
+
+2024 年发布的旧版纯 3D 项目仍保留在 `legacy-2024` 分支和 `legacy-2024-start` 标签中。
+
+## 许可证
+
+本项目整体采用 [GNU AGPL-3.0](LICENSE) 许可证；`IDU_2d/` 内的 2D 沙盒同样为 AGPL-3.0，见 [IDU_2d/LICENSE](IDU_2d/LICENSE)。
