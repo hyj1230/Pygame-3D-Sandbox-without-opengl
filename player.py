@@ -344,10 +344,14 @@ class Player:
         vertices = model_old.vertices[:, :3, 0]
         x, y, z = self.position
         dx, dy, dz = self.get_sight_vector()
+        if abs(dz) < 1e-9:
+            return -114514, -114514
         n = (vertices[0, 2] - z) / dz
-        if n < 0:
+        if not math.isfinite(n) or n < 0:
             return -114514, -114514
         res_x, res_y = x + n * dx, y + n * dy
         max_x, min_x = max(vertices[:, 0]), min(vertices[:, 0])
         max_y, min_y = max(vertices[:, 1]), min(vertices[:, 1])
+        if not (math.isfinite(res_x) and math.isfinite(res_y)):
+            return -114514, -114514
         return 1000 * (res_x - min_x)/(max_x - min_x), 700 * (max_y - res_y)/(max_y - min_y)

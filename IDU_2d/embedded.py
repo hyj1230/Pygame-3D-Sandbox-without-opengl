@@ -173,7 +173,13 @@ class Map:
         return self.data[row][col] and binfo[self.data[row][col]][4] == 0
     
     def recv(self, event: dict, player: Player):        # 接收游戏事件
+        # 3D 准星没有落在 2D 屏幕上时，mpos 会超出画面范围；
+        # 这时不应触发方块高亮、挖掘或放置。
+        if not (0 <= event['mpos'][0] < SCW_px and 0 <= event['mpos'][1] < SCH_px):
+            return
         col, row = px_to_bl(sc_to_mp(self, event['mpos']))
+        if not (0 <= row < len(self.data) and 0 <= col < len(self.data[row])):
+            return
         mx, my = bl_to_px((col, row))
         x, y = mp_to_sc(self, (mx, my))
         bid = self.data[row][col]
