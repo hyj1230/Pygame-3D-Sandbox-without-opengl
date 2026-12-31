@@ -20,11 +20,20 @@ model_old = ModelOld('data/models/2d_screen.obj', div_num=(5, 3.5), pos=(30, 26,
 
 EDGE_TURN_YAW_SPEED = 90.0    # 度/秒
 EDGE_TURN_PITCH_SPEED = 60.0  # 度/秒
+TOGGLE_KEYS = {pygame.K_w, pygame.K_a, pygame.K_s, pygame.K_d, pygame.K_c}
 
 
 def _use_absolute_mouse_fallback() -> bool:
     """PRoot/Android 远程桌面会把绝对指针注入当成巨大的相对位移。"""
     override = os.environ.get('INS_MOUSE_ABSOLUTE')
+    if override is not None:
+        return override.strip().lower() in ('1', 'true', 'yes', 'on')
+    return 'proot' in platform.release().lower()
+
+
+def _use_keyboard_toggle_fallback() -> bool:
+    """软键盘通常无法持续按住按键，PRoot 下将移动键改为点按切换。"""
+    override = os.environ.get('INS_KEY_TOGGLE')
     if override is not None:
         return override.strip().lower() in ('1', 'true', 'yes', 'on')
     return 'proot' in platform.release().lower()
@@ -37,6 +46,9 @@ class Window:
         self._ignore_motion_until = 0.0
         self._edge_turn_armed = False
         self._last_edge_turn_time = time.time()
+        self._keyboard_toggle_fallback = _use_keyboard_toggle_fallback()
+        self._toggle_keys_active = set()
+        self._jump_release_at = None
 
         self.screen = screen
 
@@ -178,6 +190,20 @@ class Window:
         symbol : int
             表示被按下的键的数字。
         """
+        if self._keyboard_toggle_fallback:
+            if symbol in TOGGLE_KEYS:
+                if symbol in self._toggle_keys_active:
+                    self._toggle_keys_active.remove(symbol)
+                    self.player.on_key_release(symbol)
+                else:
+                    self._toggle_keys_active.add(symbol)
+                    self.player.on_key_press(symbol)
+                return
+            if symbol == pygame.K_SPACE:
+                if self._jump_release_at is None:
+                    self.player.on_key_press(symbol)
+                    self._jump_release_at = time.time() + 0.2
+                return
         if symbol == pygame.K_e:
             self.interface = {'main': 'backpack', 'backpack': 'main'}[self.interface]
             pygame.mouse.set_visible(True if not self.exclusive else self.interface == 'backpack')
@@ -198,12 +224,19 @@ class Window:
         symbol : int
             表示被按下的键的数字
         """
+        if (self._keyboard_toggle_fallback and
+                (symbol in TOGGLE_KEYS or symbol == pygame.K_SPACE)):
+            return
         self.player.on_key_release(symbol)
 
     def hit_test_screen(self):
         return self.player.hit_test_screen(model_old)
 
     def update(self):
+        if (self._keyboard_toggle_fallback and self._jump_release_at is not None and
+                time.time() >= self._jump_release_at):
+            self.player.on_key_release(pygame.K_SPACE)
+            self._jump_release_at = None
         self._update_edge_turn()
         self.player.update()
 
