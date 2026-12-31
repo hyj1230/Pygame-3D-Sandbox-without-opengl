@@ -1,3 +1,7 @@
+import os
+import platform
+import time
+
 import numpy as np
 import pygame
 
@@ -14,9 +18,21 @@ from configure import DIRT
 model_old = ModelOld('data/models/2d_screen.obj', div_num=(5, 3.5), pos=(30, 26, 81))
 
 
+def _use_absolute_mouse_fallback() -> bool:
+    """PRoot/Android 远程桌面会把绝对指针注入当成巨大的相对位移。"""
+    override = os.environ.get('INS_MOUSE_ABSOLUTE')
+    if override is not None:
+        return override.strip().lower() in ('1', 'true', 'yes', 'on')
+    return 'proot' in platform.release().lower()
+
+
 class Window:
     def __init__(self, screen):
         self.exclusive = False  # 是否隐藏鼠标
+        self._absolute_mouse_fallback = _use_absolute_mouse_fallback()
+        self._ignore_warp_motion = False
+        self._warp_target = None
+        self._ignore_motion_until = 0.0
 
         self.screen = screen
 
@@ -44,9 +60,43 @@ class Window:
         self.world.initialize(seed)  # 生成世界
 
     def set_exclusive_mouse(self, exclusive):  # 设置鼠标是否隐藏
-        pygame.event.set_grab(exclusive)
-        pygame.mouse.set_visible(not exclusive)
+        if self._absolute_mouse_fallback:
+            if exclusive:
+                pygame.event.set_grab(True)
+                pygame.mouse.set_visible(False)
+                # 必须先隐藏再关闭相对模式；在 PRoot 上这会保留隐藏光标，
+                # 同时避免绝对指针注入被 SDL 误判为巨大的相对位移。
+                pygame.mouse.set_relative_mode(False)
+                # 给捕获瞬间的指针跳变一个很短的静默期。
+                self._ignore_motion_until = time.time() + 0.2
+            else:
+                pygame.mouse.set_relative_mode(False)
+                pygame.event.set_grab(False)
+                pygame.mouse.set_visible(True)
+            self._ignore_warp_motion = False
+            self._warp_target = None
+        else:
+            pygame.event.set_grab(exclusive)
+            pygame.mouse.set_visible(not exclusive)
         self.exclusive = exclusive
+
+    def _handle_absolute_mouse_motion(self, event):
+        if self._ignore_warp_motion:
+            self._ignore_warp_motion = False
+            if self._warp_target is not None and event.pos == self._warp_target:
+                self._warp_target = None
+                return
+        if not self.exclusive:
+            return
+        if time.time() >= self._ignore_motion_until:
+            self.on_mouse_motion(*event.rel)
+        width, height = self.screen.get_size()
+        if (event.pos[0] <= 0 or event.pos[0] >= width - 1 or
+                event.pos[1] <= 0 or event.pos[1] >= height - 1):
+            center = (width // 2, height // 2)
+            self._warp_target = center
+            self._ignore_warp_motion = True
+            pygame.mouse.set_pos(center)
 
     def handle_event(self, events, mouse_pos_screen):
         for event in events:
@@ -61,7 +111,10 @@ class Window:
                     continue
                 self.on_mouse_press(event.button, event.pos, mouse_pos_screen)
             elif event.type == pygame.MOUSEMOTION:
-                self.on_mouse_motion(*event.rel)
+                if self._absolute_mouse_fallback:
+                    self._handle_absolute_mouse_motion(event)
+                else:
+                    self.on_mouse_motion(*event.rel)
             elif event.type == pygame.KEYDOWN:
                 self.on_key_press(event.key)
             elif event.type == pygame.KEYUP:
