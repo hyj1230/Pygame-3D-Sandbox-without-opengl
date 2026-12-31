@@ -65,8 +65,26 @@ def main():
 
         screen.fill((round(0.5*255), round(0.69*255), round(1.0*255)))
         mouse_pos_screen = window.hit_test_screen()
-        IDU_2d.next(pygame_events, mouse_pos_screen)
-        window.handle_event(pygame_events, mouse_pos_screen)
+        events_2d = pygame_events
+        events_3d = pygame_events
+        if window.keyboard_toggle_fallback:
+            on_2d_screen = (0 <= mouse_pos_screen[0] < IDU_2d.SCW_px and
+                            0 <= mouse_pos_screen[1] < IDU_2d.SCH_px)
+            if on_2d_screen:
+                events_3d = [
+                    event for event in pygame_events
+                    if not (
+                        (event.type in (pygame.KEYDOWN, pygame.KEYUP) and
+                         getattr(event, 'key', None) != pygame.K_ESCAPE) or
+                        (event.type == pygame.MOUSEBUTTONDOWN and
+                         getattr(event, 'button', None) in (4, 5))
+                    )
+                ]
+                window.release_keyboard_toggles()
+            else:
+                events_2d = []
+        IDU_2d.next(events_2d, mouse_pos_screen)
+        window.handle_event(events_3d, mouse_pos_screen)
         window.update()
         window.on_draw(IDU_2d.screen)
 

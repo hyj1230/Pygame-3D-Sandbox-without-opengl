@@ -63,6 +63,20 @@ class Window:
         self.backpack = BackPack(screen, self.inventory, self.block_data)
         self.player = Player(self.world, self.inventory, self.block_data)
 
+    @property
+    def keyboard_toggle_fallback(self):
+        return self._keyboard_toggle_fallback
+
+    def release_keyboard_toggles(self):
+        """松开回退模式下由点按切换维持的 3D 按键状态。"""
+        for key in list(self._toggle_keys_active):
+            self.player.on_key_release(key)
+        self._toggle_keys_active.clear()
+        self.player.on_key_release(pygame.K_LSHIFT)
+        if self._jump_release_at is not None:
+            self.player.on_key_release(pygame.K_SPACE)
+            self._jump_release_at = None
+
     def compile_aot(self):
         tmp_model = WorldModel(self.block_data.texture_manager, cube_model.uv_vertices, cube_model.uv_indices)
         tmp_model.vertices = cube_model.vertices

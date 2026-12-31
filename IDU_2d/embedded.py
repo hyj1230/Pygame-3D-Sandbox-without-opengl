@@ -10,11 +10,23 @@ import random
 import time
 import math
 import sys
+import os
 
 from .basic import *
 from .recipe import *
 from . import sight
 from . import save
+
+
+def _use_keyboard_toggle_fallback() -> bool:
+    override = os.environ.get('INS_KEY_TOGGLE')
+    if override is not None:
+        return override.strip().lower() in ('1', 'true', 'yes', 'on')
+    return 'proot' in platform.release().lower()
+
+
+_KEY_TOGGLE_FALLBACK = _use_keyboard_toggle_fallback()
+_TOGGLE_2D_KEYS = {pygame.K_a, pygame.K_d, pygame.K_z, pygame.K_r}
 
 ''' 游戏编写设定
 量词使用:
@@ -1083,6 +1095,24 @@ event_state = {
     'mpos': (500, 350),   # 鼠标位置 (scx, scy) (px)
 }
 
+_toggle_2d_active = set()
+_w_jump_until = None
+_pages_open_last = False
+
+
+def _clear_2d_movement():
+    global _w_jump_until
+    for key in (pygame.K_a, pygame.K_d, pygame.K_w, pygame.K_z, pygame.K_r):
+        event_state[key] = 0
+    _toggle_2d_active.clear()
+    _w_jump_until = None
+
+
+def _clear_2d_mouse_buttons():
+    for button in range(1, 6):
+        event_state[f'mb {button}'] = 0
+
+
 clock = pygame.time.Clock()
 mouse_slot = Slot(0, 0, 'on mouse')
 total_gt = 0
@@ -1134,11 +1164,29 @@ def _screen_events(events, mouse_pos):
 
 
 def next(pygame_events, mouse_pos):
-    global inventory_chosen_index, slot_select_mode, total_gt
+    global inventory_chosen_index, slot_select_mode, total_gt, _w_jump_until, _pages_open_last
     pos = (int(mouse_pos[0]), int(mouse_pos[1]))
     event_state['mpos'] = pos
     chatbox.mouse_pos = pos
-    for event in _screen_events(pygame_events, mouse_pos):
+    on_screen = 0 <= pos[0] < SCW_px and 0 <= pos[1] < SCH_px
+    if _KEY_TOGGLE_FALLBACK:
+        pages_open_now = bool(showing_pages)
+        if pages_open_now != _pages_open_last:
+            _clear_2d_movement()
+        _pages_open_last = pages_open_now
+        if not on_screen:
+            _clear_2d_movement()
+            _clear_2d_mouse_buttons()
+        elif pages_open_now:
+            _clear_2d_movement()
+        if _w_jump_until is not None and time.time() >= _w_jump_until:
+            event_state[pygame.K_w] = 0
+            _w_jump_until = None
+
+    events = _screen_events(pygame_events, mouse_pos)
+    if _KEY_TOGGLE_FALLBACK and not on_screen:
+        events = []
+    for event in events:
         chatbox.update(event)
 
         if event.type == pygame.MOUSEMOTION:
@@ -1216,6 +1264,20 @@ def next(pygame_events, mouse_pos):
                     get_burn(page)
 
         elif event.type == pygame.KEYDOWN:
+            if _KEY_TOGGLE_FALLBACK and not showing_pages:
+                if event.key == pygame.K_w:
+                    if _w_jump_until is None:
+                        event_state[pygame.K_w] = 1
+                        _w_jump_until = time.time() + 0.2
+                    continue
+                if event.key in _TOGGLE_2D_KEYS:
+                    if event.key in _toggle_2d_active:
+                        _toggle_2d_active.remove(event.key)
+                        event_state[event.key] = 0
+                    else:
+                        _toggle_2d_active.add(event.key)
+                        event_state[event.key] = 1
+                    continue
             event_state[event.key] = 1
             if event.key == ord('q'):
                 drop = player.bag.items[inventory_chosen_index].push_one_out()
@@ -1293,6 +1355,10 @@ def next(pygame_events, mouse_pos):
                     inventory_chosen_rect.x = player.bag.items[inventory_chosen_index].x
 
         elif event.type == pygame.KEYUP:
+            if _KEY_TOGGLE_FALLBACK and (
+                    event.key in _toggle_2d_active or
+                    (event.key == pygame.K_w and _w_jump_until is not None)):
+                continue
             event_state[event.key] = 0
             for page in showing_pages:
                 if page.mode == 'craft':
