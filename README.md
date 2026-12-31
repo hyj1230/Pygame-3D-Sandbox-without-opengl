@@ -134,6 +134,7 @@ PRoot 回退模式下的 2D 操作：
 ```
 
 2024 年发布的旧版纯 3D 项目仍保留在 `legacy-2024` 分支和 `legacy-2024-start` 标签中。
+
 原作存档： [（v0.5）在 3D程序 里玩 2D！](https://github.com/InverseSkyTeam/ins-creations-archive/tree/main/29968040/python-54083744)
 
 ## 许可证
